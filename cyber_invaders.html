@@ -1,0 +1,603 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>CYBER Invaders</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Jeu d'arcade façon Space Invaders en français. On pilote un vaisseau avec le clavier ou trois boutons tactiles et on abat des vagues d'ennemis nommés DGER, SNUM, 2FA, HACKER et RGPD, derrière des boucliers pare-feu. Score, record, vies en tasses de café, pause café, vaisseau mystère. Aussi appelé shoot'em up rétro ou clone d'Invaders.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root {
+  /* Layout: one arcade cabinet in a single centered column (marquee, HUD, screen, controls), score table below. Single dark look by choice. */
+  --bg: #100d1e;
+  --cab: #2b2250;
+  --cab-edge: #4b3c82;
+  --screen: #07060f;
+  --ink: #e9e4ff;
+  --mute: #9d94c8;
+  --green: #5df2a6;
+  --yellow: #f5c542;
+  --pink: #ff5a78;
+  --violet: #7b6cf0;
+  --c-dger: #ee5470;
+  --c-snum: #f2a22a;
+  --c-2fa: #2fb6ec;
+  --c-hack: #a77bf5;
+  --c-ok: #2fd890;
+  --px: "Press Start 2P", ui-monospace, monospace;
+  --txt: "Space Grotesk", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 0%, #241a4a 0%, rgba(16,13,30,0) 60%);
+  color: var(--ink);
+  font-family: var(--txt);
+  padding-block: 20px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 440px; margin: 0 auto; display: grid; gap: 14px; min-width: 0; }
+h1 {
+  margin: 0; text-align: center; font-family: var(--px); font-weight: 400;
+  font-size: clamp(18px, 6.2vw, 28px); color: var(--green); letter-spacing: 1px;
+  text-shadow: 0 0 14px rgba(93,242,166,.45), 3px 3px 0 #0b3d2a; text-wrap: balance;
+}
+.lead { margin: 0; text-align: center; color: var(--mute); font-size: 14px; line-height: 1.5; text-wrap: balance; }
+.cab {
+  background: var(--cab); border: 2px solid var(--cab-edge); border-radius: 18px;
+  padding: 14px; display: grid; gap: 12px; min-width: 0;
+}
+.marquee {
+  border: 2px solid var(--yellow); border-radius: 4px; background: #151022; color: var(--yellow);
+  font-family: var(--px); font-size: 9px; line-height: 1.4; text-align: center; padding: 9px 6px; text-transform: uppercase;
+}
+.marquee.blink { animation: blink 1.1s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { opacity: .45; } }
+.screen {
+  position: relative; background: var(--screen); border: 2px solid #000; border-radius: 6px;
+  padding: 10px 8px 8px; outline: none; cursor: pointer; min-width: 0;
+}
+.hud { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; padding: 0 2px 8px; font-family: var(--px); }
+.hud > div { display: grid; gap: 5px; }
+.hud .r { text-align: right; }
+.hud small { font-size: 7px; color: var(--mute); text-transform: uppercase; }
+.hud b { font-size: 11px; font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hud .lives { display: flex; gap: 3px; justify-content: flex-end; min-height: 14px; }
+canvas { display: block; width: 100%; height: auto; max-width: 100%; image-rendering: pixelated; border-radius: 3px; }
+.overlay {
+  position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); width: 82%;
+  border: 2px solid var(--yellow); border-radius: 12px; background: rgba(16,13,30,.93);
+  padding: 18px 14px; text-align: center; display: grid; gap: 10px; pointer-events: none;
+}
+.overlay h2 { margin: 0; font-family: var(--px); font-weight: 400; font-size: 11px; color: var(--yellow); line-height: 1.5; }
+.overlay p { margin: 0; font-size: 13px; color: var(--mute); line-height: 1.45; text-wrap: balance; }
+.ticker { margin: 0; text-align: center; color: #f0a24a; font-style: italic; font-size: 13px; min-height: 2.8em; line-height: 1.4; text-wrap: balance; }
+.pad { display: flex; justify-content: center; align-items: center; gap: 16px; }
+.btn {
+  width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--cab-edge);
+  background: #6b5bd8; color: #fff; font-family: var(--px); font-size: 14px;
+  display: grid; place-items: center; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; cursor: pointer; padding: 0;
+  box-shadow: 0 4px 0 #3a2f86;
+}
+.btn.fire { width: 72px; height: 72px; background: var(--pink); border-color: #ffb3c0; font-size: 12px; box-shadow: 0 5px 0 #a3243f; }
+.btn:active, .btn.on { transform: translateY(3px); box-shadow: 0 1px 0 #3a2f86; }
+.btn.fire:active, .btn.fire.on { box-shadow: 0 2px 0 #a3243f; }
+.btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.hint { margin: 0; text-align: center; font-size: 12px; color: var(--mute); line-height: 1.5; }
+h2.bar { margin: 6px 0 0; font-size: 15px; font-weight: 700; }
+.tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tier {
+  border: 1px solid var(--cab-edge); background: #1a1531; border-radius: 6px; padding: 9px 8px;
+  display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0;
+}
+.tier .n { font-family: var(--px); font-size: 8px; line-height: 1.6; overflow-wrap: anywhere; min-width: 0; }
+.tier .p { font-size: 12px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tier .n.serif { font-family: var(--txt); font-weight: 700; font-size: 12px; color: var(--yellow); }
+.foot { margin: 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .marquee.blink { animation: none; } }
+</style>
+
+<main>
+  <h1>CYBER Invaders</h1>
+  <p class="lead">La DGER, le SNUM et la 2FA descendent sur le réseau. Un seul vaisseau peut encore clore les tickets.</p>
+
+  <section class="cab" aria-label="Borne d'arcade">
+    <div class="marquee blink" id="marquee">Insérer un café pour jouer</div>
+
+    <div class="screen" id="screen" tabindex="0" aria-label="Écran de jeu. Touchez pour démarrer ou mettre en pause.">
+      <div class="hud">
+        <div><small>Tickets clos</small><b id="score">00000</b></div>
+        <div><small>Record</small><b id="best">00000</b></div>
+        <div class="r"><small>Cafés</small><span class="lives" id="lives"></span></div>
+      </div>
+      <canvas id="cv" aria-label="Zone de jeu CYBER Invaders"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="ovT">Nouvelle session</h2>
+        <p id="ovS">Espace, TIR ou un toucher sur l'écran pour démarrer.</p>
+      </div>
+    </div>
+
+    <p class="ticker" id="ticker" aria-live="polite">« Mail à TOUS » intercepté avant d'arriver.</p>
+
+    <div class="pad">
+      <button class="btn" id="bL" type="button" aria-label="Aller à gauche">&#9664;</button>
+      <button class="btn fire" id="bF" type="button" aria-label="Tirer">TIR</button>
+      <button class="btn" id="bR" type="button" aria-label="Aller à droite">&#9654;</button>
+    </div>
+    <p class="hint">Clavier : ← → pour bouger, Espace pour tirer, P pour la pause.</p>
+  </section>
+
+  <h2 class="bar">Barème des tickets clos</h2>
+  <div class="tiers">
+    <div class="tier"><span class="n" style="color:var(--c-dger)">DGER</span><span class="p">50 pts</span></div>
+    <div class="tier"><span class="n" style="color:var(--c-snum)">SNUM</span><span class="p">40 pts</span></div>
+    <div class="tier"><span class="n" style="color:var(--c-2fa)">2FA</span><span class="p">30 pts</span></div>
+    <div class="tier"><span class="n" style="color:var(--c-hack)">HACKER</span><span class="p">20 pts</span></div>
+    <div class="tier"><span class="n" style="color:var(--c-ok)">RGPD · ENT · WiFi · BIOS</span><span class="p">10 pts</span></div>
+    <div class="tier"><span class="n serif">Note de service</span><span class="p">??? pts</span></div>
+  </div>
+  <p class="foot">Parodie affectueuse. Aucune direction, aucun service ni aucun code à 6 chiffres n'a été maltraité pendant le développement.</p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const W = 360, H = 420, S = 2;
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  cv.width = W * S; cv.height = H * S; ctx.scale(S, S);
+  const $ = id => document.getElementById(id);
+  const hudScore = $("score"), hudBest = $("best"), hudLives = $("lives");
+  const marquee = $("marquee"), overlay = $("overlay"), ovT = $("ovT"), ovS = $("ovS");
+  const ticker = $("ticker"), screenEl = $("screen");
+  const PX = '"Press Start 2P", ui-monospace, monospace';
+  const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const TYPES = [
+    { id: "DGER", pts: 50, color: "#ee5470", labels: ["DGER"], msg: "Ticket DGER clos. La hiérarchie respire." },
+    { id: "SNUM", pts: 40, color: "#f2a22a", labels: ["SNUM"], msg: "Ticket SNUM clos. Avez-vous essayé de redémarrer ?" },
+    { id: "2FA", pts: 30, color: "#2fb6ec", labels: ["2FA"], msg: "Code 2FA expiré avant d'être saisi. Classique." },
+    { id: "HACKER", pts: 20, color: "#a77bf5", labels: ["HACKER"], msg: "Intrusion neutralisée. Merci le VPN." },
+    { id: "PETIT", pts: 10, color: "#2fd890", labels: ["RGPD", "ENT", "WiFi", "BIOS"], msg: "Petit ticket traité. Il en reste quelques milliers." }
+  ];
+
+  let best = 0;
+  try { best = parseInt(localStorage.getItem("cyber-invaders-best"), 10) || 0; } catch (e) {}
+
+  let state = "ready"; // ready | play | pause | over
+  let score = 0, lives = 3, level = 1, newRecord = false;
+  let enemies = [], total = 40, dir = 1, frame = 0, stepT = 0, fireT = 1;
+  let pBullets = [], eBullets = [], shields = [], particles = [], popups = [];
+  let ufo = null, ufoT = 12, waveWait = 0, cool = 0;
+  const player = { x: (W - 26) / 2, y: H - 42, w: 26, h: 14, inv: 0 };
+  const keys = { l: false, r: false, f: false };
+  const stars = Array.from({ length: 46 }, () => ({ x: Math.random() * W, y: Math.random() * (H - 20), p: Math.random() * 6.28 }));
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pad5 = n => String(n).padStart(5, "0");
+  const say = t => { ticker.textContent = t; };
+
+  const CUP = '<svg viewBox="0 0 16 14" width="16" height="14" aria-hidden="true"><path d="M1 3h10v6a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3z" fill="#f5c542"/><path d="M11 4h2a2 2 0 0 1 0 4h-2" fill="none" stroke="#f5c542" stroke-width="1.5"/></svg>';
+  function updateHud() {
+    hudScore.textContent = pad5(score);
+    hudBest.textContent = pad5(best);
+    hudLives.innerHTML = CUP.repeat(Math.max(0, lives));
+    hudLives.setAttribute("aria-label", lives + " cafés restants");
+  }
+
+  function setMarquee(text, blink) {
+    marquee.textContent = text;
+    marquee.classList.toggle("blink", !!blink && !reduced);
+  }
+  function showOverlay(t, s) { ovT.textContent = t; ovS.textContent = s; overlay.hidden = false; }
+
+  const SHIELD_MASK = [
+    "..#######..", ".#########.", "###########", "###########", "###########", "####...####", "###.....###"
+  ];
+  function buildShields() {
+    shields = [];
+    const sw = 44, gap = (W - 4 * sw) / 5;
+    for (let i = 0; i < 4; i++) {
+      shields.push({
+        x: gap + i * (sw + gap), y: H - 112,
+        cells: SHIELD_MASK.map(r => Array.from(r, ch => (ch === "#" ? 1 : 0)))
+      });
+    }
+  }
+  function buildWave() {
+    enemies = [];
+    const cols = 8, gx = 36, gy = 24;
+    const x0 = (W - ((cols - 1) * gx + 30)) / 2;
+    const y0 = 50 + Math.min(level - 1, 5) * 8;
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < cols; c++) {
+        const t = TYPES[r];
+        enemies.push({ x: x0 + c * gx, y: y0 + r * gy, w: 30, h: 15, r, c, t, label: t.labels[c % t.labels.length] });
+      }
+    }
+    total = enemies.length; dir = 1; frame = 0; stepT = 0; fireT = 1.2;
+    eBullets = []; pBullets = [];
+    buildShields();
+  }
+
+  function hitShield(x, y) {
+    for (const s of shields) {
+      const cx = Math.floor((x - s.x) / 4), cy = Math.floor((y - s.y) / 4);
+      if (cx < 0 || cy < 0 || cx >= 11 || cy >= 7) continue;
+      if (s.cells[cy][cx]) {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= 11 || ny >= 7) continue;
+          if ((dx === 0 && dy === 0) || Math.random() < 0.55) s.cells[ny][nx] = 0;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+  function eraseShieldsUnder(r) {
+    for (const s of shields) {
+      for (let cy = 0; cy < 7; cy++) for (let cx = 0; cx < 11; cx++) {
+        if (!s.cells[cy][cx]) continue;
+        const x = s.x + cx * 4, y = s.y + cy * 4;
+        if (x < r.x + r.w && x + 4 > r.x && y < r.y + r.h && y + 4 > r.y) s.cells[cy][cx] = 0;
+      }
+    }
+  }
+
+  const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, v = rand(30, 110);
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: rand(0.3, 0.6), c: color });
+    }
+  }
+  function popup(x, y, text, color) { popups.push({ x, y, text, color, l: 0.9 }); }
+
+  function addScore(n) {
+    const before = score;
+    score += n;
+    if (score > best) {
+      best = score; newRecord = true;
+      try { localStorage.setItem("cyber-invaders-best", String(best)); } catch (e) {}
+    }
+    if (Math.floor(score / 1000) > Math.floor(before / 1000) && lives < 5) {
+      lives++; say("Café offert par la direction.");
+    }
+    updateHud();
+  }
+
+  function killEnemy(e) {
+    enemies.splice(enemies.indexOf(e), 1);
+    addScore(e.t.pts);
+    burst(e.x + 15, e.y + 8, e.t.color, 10);
+    popup(e.x + 15, e.y, "+" + e.t.pts, e.t.color);
+    if (Math.random() < 0.3) say(e.t.msg);
+  }
+
+  function playerHit() {
+    burst(player.x + 13, player.y + 7, "#5df2a6", 16);
+    lives--; updateHud();
+    eBullets = [];
+    if (lives <= 0) { gameOver(); return; }
+    player.inv = 1.6; player.x = (W - player.w) / 2;
+    say("Le café est renversé ! Il en reste " + lives + ".");
+  }
+
+  function gameOver() {
+    state = "over";
+    keys.f = false;
+    setMarquee("Serveur en panne", false);
+    showOverlay("SERVEUR EN PANNE", pad5(score) + " tickets clos" + (newRecord && score > 0 ? " · nouveau record !" : "") + ". Espace ou TIR pour rejouer.");
+    say("Plus de café. Le serveur est tombé.");
+  }
+
+  function startGame() {
+    score = 0; lives = 3; level = 1; newRecord = false;
+    player.x = (W - player.w) / 2; player.inv = 0; cool = 0;
+    particles = []; popups = []; ufo = null; ufoT = rand(10, 16); waveWait = 0;
+    buildWave();
+    state = "play";
+    overlay.hidden = true;
+    setMarquee("Session en cours", false);
+    say("Ouverture de session… le réseau descend.");
+    updateHud();
+  }
+  function togglePause() {
+    if (state === "play") {
+      state = "pause"; keys.f = false;
+      setMarquee("Pause café", false);
+      showOverlay("PAUSE CAFÉ", "P pour reprendre (ou touchez l'écran).");
+    } else if (state === "pause") {
+      state = "play"; overlay.hidden = true;
+      setMarquee("Session en cours", false);
+    }
+  }
+  function pressFire() {
+    if (state === "ready" || state === "over") startGame();
+    else if (state === "pause") togglePause();
+  }
+
+  function stepFormation() {
+    let minX = 1e9, maxX = -1e9;
+    for (const e of enemies) { minX = Math.min(minX, e.x); maxX = Math.max(maxX, e.x + e.w); }
+    const STEP = 6;
+    if ((dir > 0 && maxX + STEP > W - 10) || (dir < 0 && minX - STEP < 10)) {
+      dir = -dir;
+      for (const e of enemies) e.y += 14;
+    } else {
+      for (const e of enemies) e.x += dir * STEP;
+    }
+    frame ^= 1;
+    for (const e of enemies) eraseShieldsUnder(e);
+  }
+
+  function enemyShoot() {
+    const bottoms = new Map();
+    for (const e of enemies) {
+      const cur = bottoms.get(e.c);
+      if (!cur || e.y > cur.y) bottoms.set(e.c, e);
+    }
+    const list = [...bottoms.values()];
+    if (!list.length) return;
+    const e = list[Math.floor(Math.random() * list.length)];
+    eBullets.push({ x: e.x + e.w / 2, y: e.y + e.h, v: 125 + level * 12, w: 3, h: 9 });
+  }
+
+  function updateBullets(dt) {
+    for (const b of pBullets) {
+      const oy = b.y; b.y -= 430 * dt;
+      if (b.y < -10) { b.dead = true; continue; }
+      for (let yy = oy; yy >= b.y; yy -= 2) { if (hitShield(b.x, yy)) { b.dead = true; break; } }
+      if (b.dead) continue;
+      const r = { x: b.x - 1, y: b.y, w: 2, h: oy - b.y + 8 };
+      for (const e of enemies) {
+        if (hit(r, e)) { killEnemy(e); b.dead = true; break; }
+      }
+      if (b.dead) continue;
+      if (ufo && hit(r, ufo)) {
+        const pts = [50, 100, 150, 300][Math.floor(Math.random() * 4)];
+        addScore(pts);
+        burst(ufo.x + 20, ufo.y + 7, "#f5c542", 16);
+        popup(ufo.x + 20, ufo.y - 2, "+" + pts, "#f5c542");
+        say("Note de service archivée sans être lue.");
+        ufo = null; ufoT = rand(14, 24); b.dead = true;
+      }
+    }
+    for (const b of eBullets) {
+      const oy = b.y; b.y += b.v * dt;
+      if (b.y > H) { b.dead = true; continue; }
+      for (let yy = oy + b.h; yy <= b.y + b.h; yy += 2) {
+        if (hitShield(b.x, yy)) { b.dead = true; if (Math.random() < 0.25) say("Le pare-feu encaisse. Il a vu pire."); break; }
+      }
+      if (b.dead) continue;
+      const r = { x: b.x - 1.5, y: b.y, w: b.w, h: b.h };
+      for (const p of pBullets) {
+        if (!p.dead && hit(r, { x: p.x - 1, y: p.y, w: 2, h: 8 })) { p.dead = true; b.dead = true; burst(b.x, b.y, "#f5c542", 4); break; }
+      }
+      if (b.dead) continue;
+      if (player.inv <= 0 && hit(r, player)) { b.dead = true; playerHit(); if (state !== "play") return; }
+    }
+    pBullets = pBullets.filter(b => !b.dead);
+    eBullets = eBullets.filter(b => !b.dead);
+  }
+
+  function update(dt) {
+    const dx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+    player.x = clamp(player.x + dx * 175 * dt, 8, W - 8 - player.w);
+    player.inv = Math.max(0, player.inv - dt);
+    cool -= dt;
+    if (keys.f && cool <= 0 && pBullets.length < 2) {
+      pBullets.push({ x: player.x + player.w / 2, y: player.y - 2 });
+      cool = 0.3;
+    }
+
+    if (waveWait > 0) {
+      waveWait -= dt;
+      if (waveWait <= 0) buildWave();
+    } else {
+      const alive = enemies.length;
+      const interval = Math.max(0.05, 0.5 * (alive / total)) / (1 + 0.1 * (level - 1));
+      stepT += dt;
+      if (stepT >= interval) { stepT = 0; stepFormation(); }
+
+      fireT -= dt;
+      if (fireT <= 0) {
+        fireT = rand(0.5, 1.2) / (1 + 0.15 * (level - 1));
+        if (eBullets.length < Math.min(2 + level, 6)) enemyShoot();
+      }
+      for (const e of enemies) {
+        if (e.y + e.h >= player.y) { burst(player.x + 13, player.y + 7, "#5df2a6", 16); lives = 0; updateHud(); gameOver(); return; }
+      }
+    }
+
+    updateBullets(dt);
+    if (state !== "play") return;
+
+    if (waveWait <= 0 && enemies.length === 0) {
+      level++; waveWait = 1.6;
+      say("Vague nettoyée. Les mises à jour arrivent.");
+    }
+
+    if (ufo) {
+      ufo.x += ufo.v * dt;
+      if (ufo.x < -50 || ufo.x > W + 10) { ufo = null; ufoT = rand(14, 24); }
+    } else if (waveWait <= 0) {
+      ufoT -= dt;
+      if (ufoT <= 0) {
+        const left = Math.random() < 0.5;
+        ufo = { x: left ? -42 : W + 2, y: 28, w: 40, h: 14, v: (left ? 1 : -1) * 70, label: Math.random() < 0.5 ? "Enquête" : "NOTE" };
+      }
+    }
+  }
+
+  function tickFx(dt) {
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.l -= dt; }
+    particles = particles.filter(p => p.l > 0);
+    for (const p of popups) { p.y -= 22 * dt; p.l -= dt; }
+    popups = popups.filter(p => p.l > 0);
+  }
+
+  function fit(label, max) { return Math.max(4, Math.min(6, Math.floor(max / label.length))); }
+
+  function drawEnemy(e) {
+    const X = Math.round(e.x), Y = Math.round(e.y), w = e.w;
+    ctx.fillStyle = e.t.color;
+    ctx.fillRect(X + 4, Y, w - 8, 3);
+    ctx.fillRect(X, Y + 3, w, 8);
+    ctx.fillRect(X + 3, Y - 3, 2, 3);
+    ctx.fillRect(X + w - 5, Y - 3, 2, 3);
+    if (frame === 0) { ctx.fillRect(X + 3, Y + 11, 5, 4); ctx.fillRect(X + w - 8, Y + 11, 5, 4); }
+    else { ctx.fillRect(X + 8, Y + 11, 5, 4); ctx.fillRect(X + w - 13, Y + 11, 5, 4); }
+    ctx.fillStyle = "#120a22";
+    ctx.font = fit(e.label, 26) + "px " + PX;
+    ctx.fillText(e.label, X + w / 2, Y + 7.5);
+  }
+
+  const SHIP = [
+    "......#......", ".....###.....", ".....###.....", ".###########.", "#############", "#############", "#############"
+  ];
+  function drawPlayer() {
+    if (player.inv > 0 && Math.floor(player.inv * 12) % 2 === 0) return;
+    ctx.fillStyle = "#3ddc97";
+    for (let r = 0; r < SHIP.length; r++) for (let c = 0; c < 13; c++) {
+      if (SHIP[r][c] === "#") ctx.fillRect(Math.round(player.x) + c * 2, player.y + r * 2, 2, 2);
+    }
+  }
+
+  function draw(t) {
+    ctx.fillStyle = "#07060f";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+    for (const s of stars) {
+      const a = reduced ? 0.5 : 0.35 + 0.35 * Math.sin(t / 700 + s.p);
+      ctx.fillStyle = "rgba(220,215,255," + a.toFixed(2) + ")";
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+    }
+
+    for (const s of shields) {
+      ctx.fillStyle = "#2fd890";
+      for (let cy = 0; cy < 7; cy++) for (let cx = 0; cx < 11; cx++) {
+        if (s.cells[cy][cx]) ctx.fillRect(s.x + cx * 4, s.y + cy * 4, 4, 4);
+      }
+      ctx.fillStyle = "rgba(93,242,166,.5)";
+      ctx.font = "5px " + PX;
+      ctx.fillText("PARE-FEU", s.x + 22, s.y + 36);
+    }
+
+    for (const e of enemies) drawEnemy(e);
+
+    if (ufo) {
+      const X = Math.round(ufo.x), Y = ufo.y;
+      ctx.fillStyle = "#f5c542";
+      ctx.fillRect(X + 3, Y, ufo.w - 6, 2);
+      ctx.fillRect(X, Y + 2, ufo.w, 11);
+      ctx.fillStyle = "#2a1a05";
+      ctx.font = fit(ufo.label, 36) + "px " + PX;
+      ctx.fillText(ufo.label, X + ufo.w / 2, Y + 7.5);
+    }
+
+    drawPlayer();
+
+    ctx.fillStyle = "#ffffff";
+    for (const b of pBullets) ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y), 2, 8);
+    ctx.fillStyle = "#f5c542";
+    for (const b of eBullets) {
+      const z = Math.floor(b.y / 4) % 2 ? 1 : -1;
+      ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y), 3, 5);
+      ctx.fillRect(Math.round(b.x) - 1 + z, Math.round(b.y) + 5, 3, 5);
+    }
+
+    for (const p of particles) {
+      ctx.globalAlpha = clamp(p.l * 2.2, 0, 1);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const p of popups) {
+      ctx.globalAlpha = clamp(p.l * 2, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.font = "6px " + PX;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "rgba(93,242,166,.35)";
+    ctx.fillRect(8, H - 18, W - 16, 1);
+    ctx.font = "6px " + PX;
+    ctx.fillStyle = "rgba(157,148,200,.8)";
+    ctx.textAlign = "left"; ctx.fillText("VAGUE " + level, 10, H - 8);
+    ctx.textAlign = "right"; ctx.fillText("RÉSEAU 99,9%", W - 10, H - 8);
+    ctx.textAlign = "center";
+
+    if (waveWait > 0 && state !== "over") {
+      ctx.fillStyle = "#f5c542";
+      ctx.font = "12px " + PX;
+      ctx.fillText("VAGUE " + level, W / 2, H / 2 - 20);
+    }
+  }
+
+  let last = 0;
+  function loop(t) {
+    const dt = Math.min(0.033, (t - last) / 1000 || 0);
+    last = t;
+    if (state === "play") update(dt);
+    if (state !== "pause") tickFx(dt);
+    draw(t);
+    requestAnimationFrame(loop);
+  }
+
+  addEventListener("keydown", e => {
+    const k = e.key;
+    if (k === "ArrowLeft" || k === "a" || k === "A" || k === "q" || k === "Q") { keys.l = true; e.preventDefault(); }
+    else if (k === "ArrowRight" || k === "d" || k === "D") { keys.r = true; e.preventDefault(); }
+    else if (k === " " || k === "Spacebar") { e.preventDefault(); if (!e.repeat) pressFire(); keys.f = true; }
+    else if (k === "Enter") { if (!e.repeat) pressFire(); }
+    else if (k === "p" || k === "P" || k === "Escape") { if (!e.repeat) togglePause(); }
+  });
+  addEventListener("keyup", e => {
+    const k = e.key;
+    if (k === "ArrowLeft" || k === "a" || k === "A" || k === "q" || k === "Q") keys.l = false;
+    else if (k === "ArrowRight" || k === "d" || k === "D") keys.r = false;
+    else if (k === " " || k === "Spacebar") keys.f = false;
+  });
+  addEventListener("blur", () => { keys.l = keys.r = keys.f = false; });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") togglePause(); });
+
+  function bindBtn(id, key) {
+    const el = $(id);
+    const down = e => {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (x) {}
+      keys[key] = true; el.classList.add("on");
+      if (key === "f") pressFire();
+    };
+    const up = () => { keys[key] = false; el.classList.remove("on"); };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+    el.addEventListener("contextmenu", e => e.preventDefault());
+  }
+  bindBtn("bL", "l"); bindBtn("bR", "r"); bindBtn("bF", "f");
+
+  screenEl.addEventListener("click", () => {
+    screenEl.focus({ preventScroll: true });
+    if (state === "ready" || state === "over") startGame();
+    else togglePause();
+  });
+
+  buildWave();
+  updateHud();
+  showOverlay("NOUVELLE SESSION", "Espace, TIR ou un toucher sur l'écran pour démarrer.");
+  const start = () => requestAnimationFrame(t => { last = t; loop(t); });
+  if (document.fonts && document.fonts.load) {
+    Promise.race([document.fonts.load('8px "Press Start 2P"'), new Promise(r => setTimeout(r, 1200))]).then(start, start);
+  } else start();
+})();
+</script>
+
+</body></html>
