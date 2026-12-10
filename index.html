@@ -186,6 +186,24 @@ const MYSTERY = [
   "..###.####.###..",
   "....##....##...."
 ];
+const BUNKER_MAP = [
+  "....##############....",
+  "...################...",
+  "..##################..",
+  ".####################.",
+  "######################",
+  "######################",
+  "######################",
+  "######################",
+  "######################",
+  "########......########",
+  "#######........#######",
+  "######..........######",
+  "######..........######",
+  "######..........######",
+  "######..........######",
+  "######..........######"
+];
 const COFFEE = [
   "#.#.#..",
   ".......",
@@ -224,6 +242,8 @@ const COLS = 12, ROWS = 5;
 const CELL_W = 28, CELL_H = 24;
 const INV_W = 22, INV_H = 16;
 const PLAYER_Y = 532;
+const BK_SCALE = 2, BK_COLS = 22, BK_ROWS = 16, BK_W = 44, BK_H = 32;
+const BUNKER_Y = 478;
 const ROW_DEFS = [
   { name: "DGER",              color: "#ff3b5c", pts: 50 },
   { name: "SNUM",              color: "#ff9f1c", pts: 40 },
@@ -257,6 +277,58 @@ for(let i = 0; i < 70; i++){
 
 function newPlayer(){ return { x: W / 2 - 13, score: 0, cafes: 3, alive: true }; }
 
+function makeBunkers(){
+  const arr = [];
+  for(let i = 0; i < 4; i++){
+    const px = new Uint8Array(BK_COLS * BK_ROWS);
+    BUNKER_MAP.forEach((row, r) => {
+      for(let c = 0; c < BK_COLS; c++) if(row[c] === "#") px[r * BK_COLS + c] = 1;
+    });
+    arr.push({ x: 72 * (i + 1) - BK_W / 2, y: BUNKER_Y, px });
+  }
+  return arr;
+}
+
+function bunkerHit(bx, by){
+  for(const b of game.bunkers){
+    if(bx >= b.x && bx < b.x + BK_W && by >= b.y && by < b.y + BK_H){
+      const c = Math.floor((bx - b.x) / BK_SCALE);
+      const r = Math.floor((by - b.y) / BK_SCALE);
+      if(r >= 0 && r < BK_ROWS && c >= 0 && c < BK_COLS && b.px[r * BK_COLS + c])
+        return { b, r, c };
+    }
+  }
+  return null;
+}
+
+function erode(hit){
+  const { b, r, c } = hit;
+  for(let dr = -3; dr <= 3; dr++){
+    for(let dc = -3; dc <= 3; dc++){
+      const rr = r + dr, cc = c + dc;
+      if(rr < 0 || rr >= BK_ROWS || cc < 0 || cc >= BK_COLS) continue;
+      if(Math.hypot(dr * .9, dc) < 2.6 + Math.random() * 1.6)
+        b.px[rr * BK_COLS + cc] = 0;
+    }
+  }
+}
+
+function chewBunkers(rect){
+  if(rect.y + rect.h < BUNKER_Y || rect.y > BUNKER_Y + BK_H) return;
+  for(const b of game.bunkers){
+    const x0 = Math.max(rect.x, b.x), x1 = Math.min(rect.x + rect.w, b.x + BK_W);
+    const y0 = Math.max(rect.y, b.y), y1 = Math.min(rect.y + rect.h, b.y + BK_H);
+    if(x0 >= x1 || y0 >= y1) continue;
+    for(let py = y0; py < y1; py += BK_SCALE){
+      for(let pxx = x0; pxx < x1; pxx += BK_SCALE){
+        const c = Math.floor((pxx - b.x) / BK_SCALE);
+        const r = Math.floor((py - b.y) / BK_SCALE);
+        b.px[r * BK_COLS + c] = 0;
+      }
+    }
+  }
+}
+
 function newGame(numPlayers){
   return {
     numPlayers,
@@ -264,6 +336,7 @@ function newGame(numPlayers){
     active: 0,
     wave: 1,
     enemies: [], gridX: 12, gridY: 0, dir: 1, frame: 0,
+    bunkers: [],
     stepTimer: 0, stepInterval: 700,
     pBullet: null, eBullets: [],
     eFireTimer: 1200,
@@ -278,6 +351,7 @@ function P(){ return game.players[game.active]; }
 
 function buildWave(){
   game.enemies = [];
+  game.bunkers = makeBunkers();
   for(let r = 0; r < ROWS; r++)
     for(let c = 0; c < COLS; c++)
       game.enemies.push({ c, r, alive: true });
@@ -475,6 +549,11 @@ function update(dt){
       g.gridY += 14;
     }
     if(maxY >= PLAYER_Y - 6){ endGame(); return; }
+
+    for(const e of g.enemies){
+      if(!e.alive) continue;
+      chewBunkers(enemyRect(e));
+    }
   }
 
   /* enemy fire */
@@ -512,7 +591,9 @@ function update(dt){
   if(g.pBullet){
     g.pBullet.y -= 320 * dt;
     const b = g.pBullet;
-    if(b.y < 74){ g.pBullet = null; }
+    const bhit = bunkerHit(b.x, b.y) || bunkerHit(b.x, b.y + 4);
+    if(bhit){ erode(bhit); g.pBullet = null; beep(120, .06, "square", .04, -60); }
+    else if(b.y < 74){ g.pBullet = null; }
     else {
       if(g.mystery && b.y < 100 &&
          b.x > g.mystery.x && b.x < g.mystery.x + 32 && b.y > 84 && b.y < 84 + 12){
@@ -538,6 +619,8 @@ function update(dt){
   /* enemy bullets */
   for(const eb of g.eBullets) eb.y += eb.v * dt;
   g.eBullets = g.eBullets.filter(eb => {
+    const bhit = bunkerHit(eb.x, eb.y) || bunkerHit(eb.x, eb.y - 4);
+    if(bhit){ erode(bhit); beep(100, .05, "square", .04, -50); return false; }
     if(eb.y > H) return false;
     if(eb.y > PLAYER_Y && eb.y < PLAYER_Y + 14 && eb.x > p.x - 2 && eb.x < p.x + 28){
       killPlayer();
@@ -562,6 +645,18 @@ function drawHUD(){
   txt("VAGUE " + game.wave, 8, 58, 9, "#8a90b8", "left", 4);
 }
 
+function drawBunkers(){
+  cx.fillStyle = "#2fbf0f";
+  for(const b of game.bunkers){
+    for(let r = 0; r < BK_ROWS; r++){
+      for(let c = 0; c < BK_COLS; c++){
+        if(b.px[r * BK_COLS + c])
+          cx.fillRect(b.x + c * BK_SCALE, b.y + r * BK_SCALE, BK_SCALE, BK_SCALE);
+      }
+    }
+  }
+}
+
 function drawFormation(){
   for(const e of game.enemies){
     if(!e.alive) continue;
@@ -573,6 +668,7 @@ function drawFormation(){
 function drawPlayfield(){
   drawHUD();
   drawFormation();
+  drawBunkers();
 
   if(game.mystery)
     drawSprite(MYSTERY, game.mystery.x, 84, "#ff4fd8", 2);
