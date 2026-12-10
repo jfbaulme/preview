@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>CYBER Invaders</title>
+<style>
+  :root{
+    --bg:#05060f;
+    --panel:#0b0d1d;
+    --border:#7b2ff7;
+    --green:#39ff14;
+    --red:#ff3b5c;
+    --orange:#ff9f1c;
+    --yellow:#ffd60a;
+    --blue:#38c6ff;
+    --white:#e8ecff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(ellipse at 50% -10%, #141033 0%, var(--bg) 60%);
+    color:var(--white);
+    font-family:"Courier New",ui-monospace,monospace;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100vh;padding:10px;
+    user-select:none;-webkit-user-select:none;
+  }
+  #wrap{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  #screen{
+    width:100%;
+    border:2px solid var(--border);
+    border-radius:10px;
+    box-shadow:0 0 18px rgba(123,47,247,.55), inset 0 0 24px rgba(123,47,247,.15);
+    overflow:hidden;background:#02030a;
+  }
+  canvas{display:block;width:100%;height:auto}
+  .panel{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:10px 14px;
+    box-shadow:inset 0 0 16px rgba(123,47,247,.12);
+  }
+  .panel h2{
+    font-size:12px;letter-spacing:2px;text-align:center;
+    color:var(--yellow);text-shadow:0 0 8px rgba(255,214,10,.7);
+    margin-bottom:8px;
+  }
+  .row{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:3px 0}
+  .row .name{display:flex;align-items:center;gap:8px;font-weight:bold}
+  .row .pts{color:var(--white)}
+  .dot{width:10px;height:10px;display:inline-block;transform:rotate(45deg);box-shadow:0 0 6px currentColor;background:currentColor}
+  .c-red{color:var(--red)} .c-orange{color:var(--orange)} .c-yellow{color:var(--yellow)}
+  .c-green{color:var(--green)} .c-blue{color:var(--blue)} .c-magenta{color:#ff4fd8}
+  .row.special .pts{color:var(--yellow);text-shadow:0 0 6px rgba(255,214,10,.7)}
+  #controls{display:flex;justify-content:center;align-items:center;gap:26px;padding:4px 0}
+  .btn{
+    width:64px;height:64px;border-radius:50%;
+    border:2px solid var(--border);background:#12142b;color:var(--white);
+    font-family:inherit;font-size:11px;font-weight:bold;letter-spacing:1px;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 10px rgba(123,47,247,.4), inset 0 -4px 8px rgba(0,0,0,.6);
+    touch-action:none;
+  }
+  .btn:active{transform:scale(.93);filter:brightness(1.5)}
+  #btnFire{border-color:var(--red);color:var(--red);box-shadow:0 0 12px rgba(255,59,92,.55), inset 0 -4px 8px rgba(0,0,0,.6)}
+  #hint{font-size:10px;color:#8a90b8;text-align:center;letter-spacing:1px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="screen"><canvas id="game"></canvas></div>
+
+  <div class="panel">
+    <h2>BARÈME DES TICKETS CLOS</h2>
+    <div class="row"><span class="name c-red"><i class="dot"></i>DGER</span><span class="pts">50 pts</span></div>
+    <div class="row"><span class="name c-orange"><i class="dot"></i>SNUM</span><span class="pts">40 pts</span></div>
+    <div class="row"><span class="name c-yellow"><i class="dot"></i>2FA</span><span class="pts">30 pts</span></div>
+    <div class="row"><span class="name c-green"><i class="dot"></i>HACKER</span><span class="pts">20 pts</span></div>
+    <div class="row"><span class="name c-blue"><i class="dot"></i>DPO/RGPD/ENT/BTDS</span><span class="pts">10 pts</span></div>
+    <div class="row special"><span class="name c-magenta"><i class="dot"></i>Note de service</span><span class="pts">777 pts</span></div>
+  </div>
+
+  <div id="controls">
+    <button class="btn" id="btnLeft" aria-label="Gauche">◄</button>
+    <button class="btn" id="btnFire" aria-label="Tirer">FIRE</button>
+    <button class="btn" id="btnRight" aria-label="Droite">►</button>
+  </div>
+
+  <div id="hint">
+    CLAVIER : ◄ ► ou A/D — ESPACE : tirer — P : pause — M : son<br>
+    Un café = une vie. Ne laisse pas les tickets atteindre le réseau !
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================== BASE ============================== */
+const W = 360, H = 600;
+const cv = document.getElementById("game");
+const cx = cv.getContext("2d");
+
+function fitCanvas(){
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.imageSmoothingEnabled = false;
+}
+fitCanvas();
+window.addEventListener("resize", fitCanvas);
+
+const FONT = "'Courier New', monospace";
+function txt(s, x, y, size, color, align = "center", glow = 8){
+  cx.font = "bold " + size + "px " + FONT;
+  cx.textAlign = align;
+  cx.textBaseline = "alphabetic";
+  cx.shadowColor = color; cx.shadowBlur = glow;
+  cx.fillStyle = color;
+  cx.fillText(s, x, y);
+  cx.shadowBlur = 0;
+}
+
+/* ============================== AUDIO ============================== */
+let actx = null, muted = false;
+function ac(){
+  if(!actx){
+    try{ actx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ return null; }
+  }
+  if(actx && actx.state === "suspended") actx.resume();
+  return actx;
+}
+function beep(f, d, type = "square", v = 0.07, slide = 0){
+  if(muted) return;
+  const a = ac(); if(!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, a.currentTime);
+  if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), a.currentTime + d);
+  g.gain.setValueAtTime(v, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d);
+  o.connect(g); g.connect(a.destination);
+  o.start(); o.stop(a.currentTime + d);
+}
+const stepNotes = [110, 98, 87, 78];
+let stepNote = 0;
+
+/* ============================== SPRITES ============================== */
+const INVADERS = [
+  [ // frame A
+    "...#####...",
+    "..#######..",
+    ".##.###.##.",
+    "###########",
+    "#.#######.#",
+    "..#.#.#.#..",
+    ".#.......#.",
+    "#.........#"
+  ],
+  [ // frame B
+    "...#####...",
+    "..#######..",
+    ".##.###.##.",
+    "###########",
+    "#.#######.#",
+    ".#..#.#..#.",
+    "#.........#",
+    "...#...#..."
+  ]
+];
+const CANNON = [
+  "......#......",
+  ".....###.....",
+  ".....###.....",
+  ".###########.",
+  "#############",
+  "#############",
+  "#############"
+];
+const MYSTERY = [
+  "....########....",
+  "..############..",
+  ".##.##.##.##.##.",
+  "################",
+  "..###.####.###..",
+  "....##....##...."
+];
+const BUNKER_MAP = [
+  "....##############....",
+  "...################...",
+  "..##################..",
+  ".####################.",
+  "######################",
+  "######################",
+  "######################",
+  "######################",
+  "######################",
+  "########......########",
+  "#######........#######",
+  "######..........######",
+  "######..........######",
+  "######..........######",
+  "######..........######",
+  "######..........######"
+];
+const COFFEE = [
+  "#.#.#..",
+  ".......",
+  "#####..",
+  "#...##.",
+  "#...#.#",
+  "#...##.",
+  ".#####."
+];
+const BOOM = [
+  "#..#.#..#",
+  ".#.....#.",
+  "..#...#..",
+  "#..###..#",
+  ".##...##.",
+  "#..###..#",
+  "..#...#..",
+  ".#.....#.",
+  "#..#.#..#"
+];
+
+function drawSprite(map, x, y, color, s = 2){
+  cx.fillStyle = color;
+  cx.shadowColor = color; cx.shadowBlur = 6;
+  for(let r = 0; r < map.length; r++){
+    const row = map[r];
+    for(let c = 0; c < row.length; c++){
+      if(row[c] === "#") cx.fillRect(x + c * s, y + r * s, s, s);
+    }
+  }
+  cx.shadowBlur = 0;
+}
+
+/* ============================== CONSTANTS ============================== */
+const COLS = 12, ROWS = 5;
+const CELL_W = 28, CELL_H = 24;
+const INV_W = 22, INV_H = 16;
+const PLAYER_Y = 532;
+const BK_SCALE = 2, BK_COLS = 22, BK_ROWS = 16, BK_W = 44, BK_H = 32;
+const BUNKER_Y = 478;
+const ROW_DEFS = [
+  { name: "DGER",              color: "#ff3b5c", pts: 50 },
+  { name: "SNUM",              color: "#ff9f1c", pts: 40 },
+  { name: "2FA",               color: "#ffd60a", pts: 30 },
+  { name: "HACKER",            color: "#39ff14", pts: 20 },
+  { name: "DPO/RGPD/ENT/BTDS", color: "#38c6ff", pts: 10 }
+];
+const TICKER_MSGS = [
+  "« Mail à TOUS » intercepté avant archivage",
+  "La DGER descend à 50 pts le ticket",
+  "Pensez à renouveler vos mots de passe",
+  "Une Note de service vaut 777 pts : ne la loupez pas",
+  "Le SNUM se rapproche du réseau…",
+  "Café = vie. Économisez-les"
+];
+const TICKER_TEXT = "  •  " + TICKER_MSGS.join("  •  ") + "  •  ";
+
+/* ============================== STATE ============================== */
+let state = "title";          // title | playing | paused | gameover
+let menuIndex = 0;
+const MENU = ["1 JOUEUR", "2 JOUEURS"];
+let game = null;
+let record = parseInt(localStorage.getItem("cyber-invaders-record") || "0", 10) || 0;
+let blinkT = 0, globalT = 0;
+
+/* stars */
+const stars = [];
+for(let i = 0; i < 70; i++){
+  stars.push({ x: Math.random() * W, y: Math.random() * H, s: Math.random() < .8 ? 1 : 2, v: 6 + Math.random() * 20, p: Math.random() * Math.PI * 2 });
+}
+
+function newPlayer(){ return { x: W / 2 - 13, score: 0, cafes: 3, alive: true }; }
+
+function makeBunkers(){
+  const arr = [];
+  for(let i = 0; i < 4; i++){
+    const px = new Uint8Array(BK_COLS * BK_ROWS);
+    BUNKER_MAP.forEach((row, r) => {
+      for(let c = 0; c < BK_COLS; c++) if(row[c] === "#") px[r * BK_COLS + c] = 1;
+    });
+    arr.push({ x: 72 * (i + 1) - BK_W / 2, y: BUNKER_Y, px });
+  }
+  return arr;
+}
+
+function bunkerHit(bx, by){
+  for(const b of game.bunkers){
+    if(bx >= b.x && bx < b.x + BK_W && by >= b.y && by < b.y + BK_H){
+      const c = Math.floor((bx - b.x) / BK_SCALE);
+      const r = Math.floor((by - b.y) / BK_SCALE);
+      if(r >= 0 && r < BK_ROWS && c >= 0 && c < BK_COLS && b.px[r * BK_COLS + c])
+        return { b, r, c };
+    }
+  }
+  return null;
+}
+
+function erode(hit){
+  const { b, r, c } = hit;
+  for(let dr = -3; dr <= 3; dr++){
+    for(let dc = -3; dc <= 3; dc++){
+      const rr = r + dr, cc = c + dc;
+      if(rr < 0 || rr >= BK_ROWS || cc < 0 || cc >= BK_COLS) continue;
+      if(Math.hypot(dr * .9, dc) < 2.6 + Math.random() * 1.6)
+        b.px[rr * BK_COLS + cc] = 0;
+    }
+  }
+}
+
+function chewBunkers(rect){
+  if(rect.y + rect.h < BUNKER_Y || rect.y > BUNKER_Y + BK_H) return;
+  for(const b of game.bunkers){
+    const x0 = Math.max(rect.x, b.x), x1 = Math.min(rect.x + rect.w, b.x + BK_W);
+    const y0 = Math.max(rect.y, b.y), y1 = Math.min(rect.y + rect.h, b.y + BK_H);
+    if(x0 >= x1 || y0 >= y1) continue;
+    for(let py = y0; py < y1; py += BK_SCALE){
+      for(let pxx = x0; pxx < x1; pxx += BK_SCALE){
+        const c = Math.floor((pxx - b.x) / BK_SCALE);
+        const r = Math.floor((py - b.y) / BK_SCALE);
+        b.px[r * BK_COLS + c] = 0;
+      }
+    }
+  }
+}
+
+function newGame(numPlayers){
+  return {
+    numPlayers,
+    players: Array.from({ length: numPlayers }, newPlayer),
+    active: 0,
+    wave: 1,
+    enemies: [], gridX: 12, gridY: 0, dir: 1, frame: 0,
+    bunkers: [],
+    stepTimer: 0, stepInterval: 700,
+    pBullet: null, eBullets: [],
+    eFireTimer: 1200,
+    mystery: null, mysteryTimer: 8000,
+    floats: [], particles: [],
+    deathTimer: 0, waveTimer: 0,
+    tickerX: W, tickerV: 28,
+    shotFired: false
+  };
+}
+function P(){ return game.players[game.active]; }
+
+function buildWave(){
+  game.enemies = [];
+  game.bunkers = makeBunkers();
+  for(let r = 0; r < ROWS; r++)
+    for(let c = 0; c < COLS; c++)
+      game.enemies.push({ c, r, alive: true });
+  game.gridX = 12;
+  game.gridY = 104 + Math.min(game.wave - 1, 5) * 10;
+  game.dir = 1;
+  game.stepInterval = 700;
+  game.stepTimer = game.stepInterval;
+  game.pBullet = null;
+  game.eBullets = [];
+  game.eFireTimer = Math.max(400, 1200 - game.wave * 80);
+  game.mysteryTimer = 6000 + Math.random() * 8000;
+  game.mystery = null;
+}
+function aliveCount(){ let n = 0; for(const e of game.enemies) if(e.alive) n++; return n; }
+function enemyRect(e){
+  return { x: game.gridX + e.c * CELL_W, y: game.gridY + e.r * CELL_H, w: INV_W, h: INV_H };
+}
+
+function startGame(numPlayers){
+  game = newGame(numPlayers);
+  buildWave();
+  state = "playing";
+  beep(440, .08); setTimeout(() => beep(660, .1), 90); setTimeout(() => beep(880, .14), 200);
+}
+
+/* ============================== INPUT ============================== */
+const keys = {};
+window.addEventListener("keydown", e => {
+  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key)) e.preventDefault();
+  if(e.repeat) return;
+  keys[e.key.toLowerCase()] = true;
+  const k = e.key.toLowerCase();
+
+  if(state === "title"){
+    if(k === "arrowleft" || k === "a" || k === "arrowright" || k === "d"){
+      menuIndex = 1 - menuIndex; beep(520, .05);
+    }
+    if(k === "enter" || k === " "){ startGame(menuIndex + 1); }
+  } else if(state === "playing"){
+    if(k === "p"){ state = "paused"; beep(300, .12, "triangle"); }
+    if(k === "m") muted = !muted;
+  } else if(state === "paused"){
+    if(k === "p"){ state = "playing"; beep(600, .1, "triangle"); }
+    if(k === "m") muted = !muted;
+  } else if(state === "gameover"){
+    if(k === "enter" || k === " "){ state = "title"; menuIndex = 0; }
+  }
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+function bindHold(id, key){
+  const el = document.getElementById(id);
+  const on  = e => { e.preventDefault(); keys[key] = true; if(state === "title" && key === "fire") startGame(menuIndex + 1); };
+  const off = e => { e.preventDefault(); keys[key] = false; };
+  el.addEventListener("pointerdown", on);
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointerleave", off);
+  el.addEventListener("pointercancel", off);
+}
+bindHold("btnLeft", "left");
+bindHold("btnRight", "right");
+bindHold("btnFire", "fire");
+
+cv.addEventListener("pointerdown", () => {
+  if(state === "title") startGame(menuIndex + 1);
+  else if(state === "paused") state = "playing";
+  else if(state === "gameover"){ state = "title"; menuIndex = 0; }
+});
+
+/* ============================== ACTIONS ============================== */
+function addFloat(x, y, text, color){ game.floats.push({ x, y, text, color, t: 1.4 }); }
+function burst(x, y, color){
+  for(let i = 0; i < 14; i++){
+    const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+    game.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: .5 + Math.random() * .4, color });
+  }
+}
+
+function shoot(){
+  if(game.pBullet || game.deathTimer > 0) return;
+  const p = P();
+  game.pBullet = { x: p.x + 13, y: PLAYER_Y - 8 };
+  beep(880, .09, "square", .05, -500);
+}
+
+function killPlayer(){
+  const p = P();
+  p.cafes--;
+  burst(p.x + 13, PLAYER_Y + 8, "#39ff14");
+  beep(200, .5, "sawtooth", .09, -160);
+  game.pBullet = null; game.eBullets = [];
+  game.deathTimer = 1.4;
+  if(p.cafes > 0){
+    const other = game.players.findIndex((pl, i) => i !== game.active && pl.cafes > 0);
+    if(other !== -1) game.active = other;
+  } else if(game.players.every(pl => pl.cafes <= 0)){
+    setTimeout(() => {}, 0);
+    endGame();
+  }
+}
+
+function endGame(){
+  if(P().score > record){ record = P().score; localStorage.setItem("cyber-invaders-record", String(record)); }
+  state = "gameover";
+  beep(160, .7, "sawtooth", .1, -100);
+}
+
+function hitEnemy(e){
+  e.alive = false;
+  const rect = enemyRect(e);
+  const def = ROW_DEFS[e.r];
+  P().score += def.pts;
+  burst(rect.x + INV_W / 2, rect.y + INV_H / 2, def.color);
+  beep(220, .1, "sawtooth", .07, -120);
+  const n = aliveCount();
+  if(n > 0){
+    game.stepInterval = 70 + 630 * Math.pow(n / (COLS * ROWS), 1.5);
+  } else {
+    game.waveTimer = 2;
+    game.eBullets = []; game.pBullet = null;
+    beep(660, .12); setTimeout(() => beep(880, .12), 120); setTimeout(() => beep(1320, .2), 240);
+  }
+}
+
+/* ============================== UPDATE ============================== */
+function update(dt){
+  globalT += dt;
+  blinkT += dt;
+
+  for(const s of stars){
+    s.y += s.v * dt;
+    if(s.y > H){ s.y = -2; s.x = Math.random() * W; }
+  }
+
+  if(state !== "playing" || !game) return;
+
+  const g = game;
+  g.tickerX -= g.tickerV * dt;
+  const tw = cx.measureText(TICKER_TEXT).width || 1400;
+  if(g.tickerX < -tw) g.tickerX = W;
+
+  /* particles & floats */
+  for(const pt of g.particles){ pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 120 * dt; pt.t -= dt; }
+  g.particles = g.particles.filter(p => p.t > 0);
+  for(const f of g.floats){ f.y -= 24 * dt; f.t -= dt; }
+  g.floats = g.floats.filter(f => f.t > 0);
+
+  /* death pause */
+  if(g.deathTimer > 0){
+    g.deathTimer -= dt;
+    if(g.deathTimer <= 0){
+      P().x = W / 2 - 13;
+      if(P().cafes <= 0 && g.players.every(pl => pl.cafes <= 0)) return;
+    }
+    return;
+  }
+
+  /* wave transition */
+  if(g.waveTimer > 0){
+    g.waveTimer -= dt;
+    if(g.waveTimer <= 0){ g.wave++; buildWave(); }
+    return;
+  }
+
+  const p = P();
+
+  /* player move */
+  const sp = 150 * dt;
+  if(keys["arrowleft"] || keys["a"] || keys["left"])  p.x -= sp;
+  if(keys["arrowright"] || keys["d"] || keys["right"]) p.x += sp;
+  p.x = Math.max(4, Math.min(W - 30, p.x));
+  if(keys[" "] || keys["arrowup"] || keys["f"] || keys["fire"]) shoot();
+
+  /* formation step */
+  g.stepTimer -= dt * 1000;
+  if(g.stepTimer <= 0){
+    g.stepTimer = g.stepInterval;
+    g.gridX += g.dir * 6;
+    g.frame = 1 - g.frame;
+    beep(stepNotes[stepNote], .06, "square", .04);
+    stepNote = (stepNote + 1) % 4;
+
+    let minX = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for(const e of g.enemies){
+      if(!e.alive) continue;
+      const r = enemyRect(e);
+      if(r.x < minX) minX = r.x;
+      if(r.x + r.w > maxX) maxX = r.x + r.w;
+      if(r.y + r.h > maxY) maxY = r.y + r.h;
+    }
+    if(maxX >= W - 6 || minX <= 6){
+      g.dir *= -1;
+      g.gridX += g.dir * 6;
+      g.gridY += 14;
+    }
+    if(maxY >= PLAYER_Y - 6){ endGame(); return; }
+
+    for(const e of g.enemies){
+      if(!e.alive) continue;
+      chewBunkers(enemyRect(e));
+    }
+  }
+
+  /* enemy fire */
+  g.eFireTimer -= dt * 1000;
+  if(g.eFireTimer <= 0){
+    g.eFireTimer = Math.max(320, 1100 - g.wave * 70) + Math.random() * 600;
+    const cols = {};
+    for(const e of g.enemies){
+      if(!e.alive) continue;
+      if(!(e.c in cols) || e.r > cols[e.c].r) cols[e.c] = e;
+    }
+    const list = Object.values(cols);
+    if(list.length){
+      const e = list[Math.floor(Math.random() * list.length)];
+      const r = enemyRect(e);
+      g.eBullets.push({ x: r.x + INV_W / 2, y: r.y + INV_H, v: 140 + g.wave * 12 });
+      beep(340, .06, "square", .03, -180);
+    }
+  }
+
+  /* mystery ship */
+  g.mysteryTimer -= dt * 1000;
+  if(!g.mystery && g.mysteryTimer <= 0){
+    const fromLeft = Math.random() < .5;
+    g.mystery = { x: fromLeft ? -34 : W + 2, v: fromLeft ? 70 : -70 };
+    g.mysteryTimer = 12000 + Math.random() * 8000;
+  }
+  if(g.mystery){
+    g.mystery.x += g.mystery.v * dt;
+    if(g.mystery.x < -40 || g.mystery.x > W + 40) g.mystery = null;
+    else if(Math.floor(globalT * 6) % 2 === 0 && Math.random() < .12) beep(1200, .05, "triangle", .03);
+  }
+
+  /* player bullet */
+  if(g.pBullet){
+    g.pBullet.y -= 320 * dt;
+    const b = g.pBullet;
+    const bhit = bunkerHit(b.x, b.y) || bunkerHit(b.x, b.y + 4);
+    if(bhit){ erode(bhit); g.pBullet = null; beep(120, .06, "square", .04, -60); }
+    else if(b.y < 74){ g.pBullet = null; }
+    else {
+      if(g.mystery && b.y < 100 &&
+         b.x > g.mystery.x && b.x < g.mystery.x + 32 && b.y > 84 && b.y < 84 + 12){
+        P().score += 777;
+        addFloat(g.mystery.x + 16, 92, "777", "#ff4fd8");
+        burst(g.mystery.x + 16, 90, "#ff4fd8");
+        beep(1046, .1); setTimeout(() => beep(1318, .1), 100); setTimeout(() => beep(1568, .18), 200);
+        g.mystery = null; g.pBullet = null;
+      } else {
+        for(const e of g.enemies){
+          if(!e.alive) continue;
+          const r = enemyRect(e);
+          if(b.x > r.x - 2 && b.x < r.x + r.w + 2 && b.y > r.y && b.y < r.y + r.h){
+            g.pBullet = null;
+            hitEnemy(e);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  /* enemy bullets */
+  for(const eb of g.eBullets) eb.y += eb.v * dt;
+  g.eBullets = g.eBullets.filter(eb => {
+    const bhit = bunkerHit(eb.x, eb.y) || bunkerHit(eb.x, eb.y - 4);
+    if(bhit){ erode(bhit); beep(100, .05, "square", .04, -50); return false; }
+    if(eb.y > H) return false;
+    if(eb.y > PLAYER_Y && eb.y < PLAYER_Y + 14 && eb.x > p.x - 2 && eb.x < p.x + 28){
+      killPlayer();
+      return false;
+    }
+    return true;
+  });
+}
+
+/* ============================== DRAW ============================== */
+function drawHUD(){
+  txt("TICKETS CLOS", 70, 26, 10, "#8a90b8", "center", 4);
+  txt(String(P().score).padStart(5, "0"), 70, 42, 15, "#ffffff");
+  txt("RECORD", W / 2, 26, 10, "#8a90b8", "center", 4);
+  txt(String(Math.max(record, P().score)).padStart(5, "0"), W / 2, 42, 15, "#ffd60a");
+  txt("CAFÉ", W - 70, 26, 10, "#8a90b8", "center", 4);
+  for(let i = 0; i < P().cafes; i++)
+    drawSprite(COFFEE, W - 96 + i * 24, 30, "#ffd60a", 2);
+  if(game.numPlayers === 2){
+    txt("J" + (game.active + 1) + " ◄", W / 2, 58, 9, "#39ff14");
+  }
+  txt("VAGUE " + game.wave, 8, 58, 9, "#8a90b8", "left", 4);
+}
+
+function drawBunkers(){
+  cx.fillStyle = "#2fbf0f";
+  for(const b of game.bunkers){
+    for(let r = 0; r < BK_ROWS; r++){
+      for(let c = 0; c < BK_COLS; c++){
+        if(b.px[r * BK_COLS + c])
+          cx.fillRect(b.x + c * BK_SCALE, b.y + r * BK_SCALE, BK_SCALE, BK_SCALE);
+      }
+    }
+  }
+}
+
+function drawFormation(){
+  for(const e of game.enemies){
+    if(!e.alive) continue;
+    const r = enemyRect(e);
+    drawSprite(INVADERS[game.frame], r.x, r.y, ROW_DEFS[e.r].color, 2);
+  }
+}
+
+function drawPlayfield(){
+  drawHUD();
+  drawFormation();
+  drawBunkers();
+
+  if(game.mystery)
+    drawSprite(MYSTERY, game.mystery.x, 84, "#ff4fd8", 2);
+
+  if(game.deathTimer <= 0 && P().cafes > 0)
+    drawSprite(CANNON, P().x, PLAYER_Y, "#39ff14", 2);
+
+  if(game.pBullet){
+    cx.fillStyle = "#ffffff"; cx.shadowColor = "#ffffff"; cx.shadowBlur = 6;
+    cx.fillRect(game.pBullet.x - 1, game.pBullet.y, 2, 8);
+    cx.shadowBlur = 0;
+  }
+  cx.fillStyle = "#ff9f1c";
+  for(const eb of game.eBullets){
+    cx.shadowColor = "#ff9f1c"; cx.shadowBlur = 6;
+    cx.fillRect(eb.x - 1, eb.y - 6, 3, 8);
+  }
+  cx.shadowBlur = 0;
+
+  for(const pt of game.particles){
+    cx.globalAlpha = Math.max(0, pt.t * 2);
+    cx.fillStyle = pt.color;
+    cx.fillRect(pt.x, pt.y, 3, 3);
+  }
+  cx.globalAlpha = 1;
+
+  for(const f of game.floats){
+    cx.globalAlpha = Math.min(1, f.t);
+    txt(f.text, f.x, f.y, 13, f.color);
+    cx.globalAlpha = 1;
+  }
+
+  /* ground line */
+  cx.fillStyle = "#39ff14"; cx.shadowColor = "#39ff14"; cx.shadowBlur = 8;
+  cx.fillRect(0, PLAYER_Y + 20, W, 2);
+  cx.shadowBlur = 0;
+
+  /* ticker */
+  cx.fillStyle = "rgba(5,6,15,.8)";
+  cx.fillRect(0, H - 20, W, 20);
+  cx.font = "bold 10px " + FONT;
+  cx.textAlign = "left";
+  cx.fillStyle = "#7b8cff"; cx.shadowColor = "#7b8cff"; cx.shadowBlur = 4;
+  cx.fillText(TICKER_TEXT, game.tickerX, H - 7);
+  cx.shadowBlur = 0;
+}
+
+function drawStars(){
+  for(const s of stars){
+    cx.globalAlpha = .4 + .6 * Math.abs(Math.sin(globalT * 2 + s.p));
+    cx.fillStyle = "#cfd6ff";
+    cx.fillRect(s.x, s.y, s.s, s.s);
+  }
+  cx.globalAlpha = 1;
+}
+
+function drawTitle(){
+  drawStars();
+  txt("CYBER", W / 2, 92, 42, "#39ff14", "center", 18);
+  txt("INVADERS", W / 2, 132, 34, "#39ff14", "center", 18);
+
+  cx.font = "11px " + FONT; cx.textAlign = "center";
+  cx.fillStyle = "#e8ecff";
+  cx.fillText("La DGER, le SNUM et la 2FA descendent", W / 2, 166);
+  cx.fillText("sur le réseau. Un seul volontaire peut", W / 2, 182);
+  cx.fillText("encore clore les tickets.", W / 2, 198);
+
+  if(Math.floor(blinkT * 2) % 2 === 0)
+    txt("INSÉRER UN CAFÉ POUR JOUER", W / 2, 250, 13, "#ffd60a", "center", 10);
+
+  MENU.forEach((m, i) => {
+    const sel = i === menuIndex;
+    const y = 300 + i * 34;
+    if(sel) txt("► " + m + " ◄", W / 2, y, 16, "#ffffff", "center", 10);
+    else    txt(m, W / 2, y, 14, "#39ff14", "center", 6);
+  });
+
+  txt("◄ ► pour choisir — ENTRÉE pour commencer", W / 2, 386, 10, "#8a90b8", "center", 4);
+  drawSprite(CANNON, W / 2 - 13, 420, "#39ff14", 2);
+  drawSprite(INVADERS[0], 60, 470, "#ff3b5c", 2);
+  txt("50", 130, 486, 11, "#8a90b8", "left", 0);
+  drawSprite(MYSTERY, 180, 468, "#ff4fd8", 2);
+  txt("777", 300, 486, 11, "#8a90b8", "left", 0);
+
+  cx.fillStyle = "rgba(5,6,15,.8)"; cx.fillRect(0, H - 20, W, 20);
+  cx.font = "bold 10px " + FONT; cx.textAlign = "left";
+  cx.fillStyle = "#7b8cff";
+  cx.fillText(TICKER_TEXT, game ? game.tickerX : (W - (globalT * 28) % 1400), H - 7);
+}
+
+function draw(){
+  cx.fillStyle = "#02030a";
+  cx.fillRect(0, 0, W, H);
+
+  if(state === "title"){
+    drawTitle();
+    return;
+  }
+  if(!game) return;
+
+  drawStars();
+  drawPlayfield();
+
+  if(state === "paused"){
+    cx.fillStyle = "rgba(2,3,10,.75)";
+    cx.fillRect(0, 0, W, H);
+    txt("PAUSE CAFÉ", W / 2, H / 2 - 10, 26, "#ffd60a", "center", 14);
+    txt("P pour reprendre", W / 2, H / 2 + 22, 12, "#e8ecff", "center", 6);
+  }
+
+  if(state === "gameover"){
+    cx.fillStyle = "rgba(2,3,10,.8)";
+    cx.fillRect(0, 0, W, H);
+    txt("GAME OVER", W / 2, H / 2 - 40, 30, "#ff3b5c", "center", 16);
+    txt("TICKETS CLOS : " + P().score, W / 2, H / 2 + 4, 14, "#ffffff", "center", 6);
+    txt("RECORD : " + record, W / 2, H / 2 + 28, 12, "#ffd60a", "center", 6);
+    if(Math.floor(blinkT * 2) % 2 === 0)
+      txt("ENTRÉE POUR REJOUER", W / 2, H / 2 + 64, 12, "#39ff14", "center", 8);
+  }
+
+  if(game.waveTimer > 0){
+    txt("VAGUE " + game.wave + " TERMINÉE", W / 2, H / 2 - 8, 18, "#39ff14", "center", 12);
+    txt("Les tickets remontent à l'assaut…", W / 2, H / 2 + 20, 11, "#e8ecff", "center", 6);
+  }
+}
+
+/* ============================== LOOP ============================== */
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
